@@ -1,11 +1,11 @@
 name: Browser check
 
-# Runs the game in a real browser (headless Chromium, real three.js) and presses every mode.
+# Runs the game in a real browser (headless Chromium, the built page) and presses every mode.
 # Screenshots are pushed to the ci-shots branch so they can be looked at without downloading artifacts.
 on:
   push:
     branches: [ main ]
-    paths: [ 'PowderPulse/web/**', 'tests/**', '.github/workflows/browser-check.yml' ]
+    paths: [ 'game/**', 'PowderPulse/web/**', 'tests/**', '.github/workflows/browser-check.yml' ]
   workflow_dispatch:
 
 permissions:
@@ -21,14 +21,19 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Get three.js and Playwright
+      - name: Build the game and make sure the committed page matches
         run: |
-          curl -sSfL https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js -o PowderPulse/web/three.min.js
+          (cd game && npm ci > /dev/null && node build.mjs)
+          git diff --stat --exit-code PowderPulse/web/index.html || { echo "index.html is out of date: run 'node build.mjs' in game/ and commit it"; exit 1; }
+
+      - name: Get Playwright
+        run: |
           npm init -y > /dev/null
           npm install playwright@1.47.2 > /dev/null
           npx playwright install --with-deps chromium > /dev/null
 
       - name: Run the game in a browser
+        shell: bash
         run: |
           (cd PowderPulse/web && python3 -m http.server 8000 > /dev/null 2>&1 &)
           sleep 2

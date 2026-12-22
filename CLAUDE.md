@@ -3,7 +3,8 @@
 Cel-shaded street-style snowboarding roguelite for Xbox Series X (Dev Mode first, Store later). The music the player picks is reshaped live by the ride (altitude, speed, air time, crashes, combos).
 
 ## Layout
-- `PowderPulse/web/index.html` — the whole game (Three.js r128, Web Audio). `three.min.js` is downloaded by CI, not committed.
+- `game/` — the game's source (ES modules, three.js 0.187, Web Audio). `cd game && npm ci && node build.mjs` bundles everything (three.js and the font included) into the single file `PowderPulse/web/index.html`. Never edit that file by hand; commit it together with the source (the browser check fails if they differ). `--dev` builds it unminified.
+  - `src/world.js` course generation, `groundH`, `railAt`, title slope · `src/course.js` streamed 64 m chunks, props, streets · `src/gfx.js` renderer, light, shadows, sky, toon and ink materials, post, quality tiers · `src/rider.js` sculpted rider, skeleton, leg and hand IK, scarf · `src/fx.js` snow, tracks, streaks · `src/main.js` gameplay, music, menus, camera, main loop · `index.html` page shell and CSS.
 - `PowderPulse/MainPage.xaml.cs` — UWP host: WebView2 on virtual host `game.powderpulse`; polls the controller with Windows.Gaming.Input and posts `{type:'pad', b, x, y, rt}` (bit i = standard Gamepad button i); serves USB songs at `https://music.powderpulse/<index><ext>` with CORS so Web Audio can process them.
 - Page → host: `{type:'music.requestLibrary', quiet}` (sent quietly at launch, and by Find my music) and `{type:'log', text}` (written to the log, e.g. songs that fail to play).
 - Host → page: the whole library in chunks of 800, `music.library` `{part, last, total, source, songs:[{k,t,a,l,g,y,n,d}]}` (k = NAS address or `usb:<i>`, t title, a artist, l album, g genre, y year, n track, d seconds), or `music.status` `{text}`.
@@ -15,24 +16,30 @@ Cel-shaded street-style snowboarding roguelite for Xbox Series X (Dev Mode first
 - Don't commit home-network details (NAS names, IPs); the repo may be public.
 - Log: `LocalState\powderpulse_log.txt` (Device Portal → File explorer).
 
-## Game structure (index.html)
+## Graphics (game/src, rebuilt December 2026)
+- Linear HDR with MSAA, own two-cascade sun shadows, two-tone toon materials with a soft half-tone on snow, inverted-hull ink, haze, bloom, sun shafts, speed blur, filmic grade. Shared uniforms live in `U`; moods (`mountain`, `street`) in `MOODS`.
+- Tiers `high` / `light` in `TIERS`. Options > Graphics is AUTO/HIGH/LIGHT (`localStorage pp_gfx`); Auto uses Light on phones and drops to it if lowering the resolution isn't enough.
+- Every shadow map must be cleared once when created, even one the tier never draws: an unallocated `sampler2DShadow` makes WebGL drop every lit draw (Light showed black silhouettes).
+- Hash values passed through varyings must be quantized (`seed` in the facade shader), or windows turn to static.
+- The first animation frame can carry a timestamp before `last`; `rawDt` is clamped to 0 or the title rider ends up lying down.
+- Trees between the camera and the rider dissolve (SWAY block in the toon and ink shaders, `uRider`).
+- Light strings don't cast shadows (`noCast`): they alias into dotted lines.
+- Test hooks: `__pp.hold(true)`, `__pp.go(seconds, inputFn)`, `__pp.place(x, z, speed)`, `__pp.draw()` step the game without the clock, which is the way to take screenshots on a machine without a GPU. Positive steer lowers `P.heading`.
+
+## Game structure
 - Modes: `run` (roguelite), `free` (endless mountains), `skate` (endless snowskate street spots). `isFree()` is true for free and skate.
-- Terrain: `groundH` = slope + noise + side walls + kickers (16 m buckets in `c.kb`) − drops (cliffs, pitches, stair sets; prefix sums in `c.drops`, built by `indexCourse`). `groundFast` reads the height grid sampled for the terrain mesh (particles, tracks). Snowskate rails are polylines `{kind, x, w, h, pts:[{z,y}]}` read with `railAt`. Street gaps (`c.gaps`) are a kicked plaza edge over snow-capped planters (`c.blocks`, crash if hit low); every gap clears with an ollie at 9–13 m/s.
+- Terrain: `groundH` = slope + noise + side walls + kickers (16 m buckets in `c.kb`) − drops (cliffs, pitches, stair sets; prefix sums in `c.drops`, built by `indexCourse`). Snowskate rails are polylines `{kind, x, w, h, pts:[{z,y}]}` read with `railAt`. Street gaps (`c.gaps`) are a kicked plaza edge over snow-capped planters (`c.blocks`, crash if hit low); every gap clears with an ollie at 9–13 m/s.
 - No gems (crystals) in Free Ride or Snowskate; they only appear in the roguelite run.
-- Draw calls: `mergeStatic(group)` bakes every static mesh of a course (and the backdrop) into one mesh per material. Snowskate streets went from ~1,150 draws to ~115 (the rider is most of what's left); before this, phones couldn't load Snowskate. Keep new course props as plain meshes with shared materials so they merge; never create a material per prop. Lamp glows are one Points cloud.
-- Memory: per-course outline shapes (`hullGeo` while `buildingCourse`) and instanced tree/rock/gem shapes are freed when the next course is built.
-- Browser check: `.github/workflows/browser-check.yml` runs `tests/browser-check.mjs` in headless Chromium with the real three.js on every push that touches the game. It presses Drop In, Free Ride and Snowskate (phone and TV sizes), fails on page errors or a stalled rider, and force-pushes screenshots plus the report to the `ci-shots` branch (`git clone -b ci-shots` to look at them). Use it; a stand-in for three.js missed the frozen-render bug below.
-- Never build an InstancedMesh with zero instances or without per-instance colors when its material was used with colors before: three.js r128 reuses the colored shader and throws in `renderBufferDirect` every frame (Free Ride and Snowskate froze on 2026-11-04). With no crystals the crystal layer is simply not built.
+- Browser check: `.github/workflows/browser-check.yml` runs `tests/browser-check.mjs` in headless Chromium with the built page on every push that touches the game. It presses Drop In, Free Ride and Snowskate (phone and TV sizes), fails on page errors or a stalled rider, and force-pushes screenshots plus the report to the `ci-shots` branch (`git clone -b ci-shots` to look at them). Use it.
 - Tricky mode: `Tricky` (meter fills on every clean `scoreTrick`, 6 needed; LT = gamepad button 6, T, or tap the HUD meter; 10 s of ×1.35 speed and ×1.55 spin/flip). The Options screen (`scrOptions`) turns it off (`localStorage pp_tricky`). The browser check covers both.
-- Trees option: `Opts.trees` (`localStorage pp_trees`). Courses keep every tree in `c.allTrees`; `applyTreeOption` (called by `buildCourseMeshes`) picks `c.trees`, so switching mid-ride just rebuilds the meshes. Covered by the browser check.
+- Trees option: `Opts.trees` (`localStorage pp_trees`). Courses keep every tree in `c.allTrees`; `applyTreeOption` picks `c.trees`, so switching mid-ride just rebuilds the meshes. Covered by the browser check.
 - NAS playback: the page sends `{type:'music.prefetch', u}` for the next NAS song when one starts; the Xbox app downloads it (≤40 MB, one at a time) so songs change without a gap.
 - Xbox app: posts `{type:'active', on}` when the guide or another app covers the game (the page pauses, the controller isn't sent while inactive), and reloads `index.html?recovered=1` if the page's engine dies (once a minute at most).
-- Font: the Xbox build downloads Chakra Petch into `web/fonts` and swaps the Google Fonts link for `fonts.css`, so it looks right offline (falls back to the online link if that step fails).
 - Errors show as a small on-screen note and go to the Xbox log (`reportError`).
 - Camera: always directly behind the rider (the owner asked for no side swings or filmer angles).
 - Menus with a controller: `navMove(dir)` moves to the nearest button in the pushed direction (song list rows go one by one; only visible rows count from outside the list); holding repeats at 90→55→30 ms. Music screen: opens on the first song, LB/RB switch tabs (`libTabStep`), LT/RT jump a page (`libPage`), focus stays on the same row number when the list redraws (`menuEl`). Covered by the browser check (`__pp.menu`).
 - Controls: X/B/LB/RB are one set of trick buttons: snowboard grabs (Indy/Method/Tail/Nose) in the air, LB/RB presses and butters on the snow; snowskate flips (Kickflip/Heelflip/Shove-it/Tre). Stick up/down = flips (snowboard air) or manuals (snowskate ground).
-- Performance: adaptive resolution (`adaptResolution`), crystals updated only near the rider (`flakeWindow`), audio automation only when a target moves (`Music.set`).
+- Performance: adaptive resolution (`adaptResolution`), audio automation only when a target moves (`Music.set`).
 
 ## Unity version (unity/)
 - Unity 6.3 LTS (6000.3.28f1), URP, Input System only. The owner's working copy is `~/PowderPulse` on the Mac; this folder is the GitHub copy. Keep both in sync (scripts are written here and copied to the Mac; Unity-generated `.meta` files come back from the Mac). When copying to the Mac, stage each file under a new name (e.g. `outputs/sync2/X.v2.cs`): re-committing the same staged path has delivered an older copy. Afterwards stage the Mac files back and `cmp` them.

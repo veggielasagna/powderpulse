@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Powder Pulse</title>
+<meta name="claude:search" content="Powder Pulse is a cel-shaded 3D snowboarding game. Ride endless mountains, clear peaks in a roguelite run, or snowskate rails and stairs on a lamplit street at dusk. Your own music is reshaped live by speed, air, crashes and combos. Plays with a controller, keyboard or touch.">
+<style>
+/*FONT*/
+/* Layout: full-bleed 3D canvas; quiet translucent panels float over it. Single committed look: alpine dusk, minimal. */
+:root{
+  --ink:#0f1222;
+  --ink-2:#1a1f36;
+  --glass:rgba(15,18,34,.62);
+  --line:rgba(232,236,245,.16);
+  --snow:#e8ecf5;
+  --dim:#8d96b8;
+  --amber:#e6c27a;
+  --rose:#d98aa0;
+  --teal:#8fc9d8;
+  --sage:#9fcfb0;
+  --title:"Chakra Petch","Trebuchet MS",system-ui,sans-serif;
+  --num:"Chakra Petch","Trebuchet MS",system-ui,sans-serif;
+  --body:"Chakra Petch","Trebuchet MS",system-ui,sans-serif;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--snow);font-family:var(--body)}
+body{touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+/* HUD: small, low-contrast, out of the way */
+.hud{--dim:#e3e6f6;position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(15,18,44,.8),0 0 10px rgba(15,18,44,.55)}
+.hud::before{content:'';position:absolute;inset:0;background:radial-gradient(420px 190px at 0 100%,rgba(22,24,64,.5),transparent),radial-gradient(420px 170px at 100% 100%,rgba(22,24,64,.5),transparent),radial-gradient(380px 150px at 0 0,rgba(22,24,64,.4),transparent),radial-gradient(300px 130px at 100% 0,rgba(22,24,64,.4),transparent)}
+.hud .tl,.hud .tr,.hud .bl,.hud .br{position:absolute;display:flex;flex-direction:column;gap:6px}
+.hud .tl{top:calc(18px + env(safe-area-inset-top,0px));left:calc(22px + env(safe-area-inset-left,0px))}
+.hud .tr{top:calc(18px + env(safe-area-inset-top,0px));right:calc(22px + env(safe-area-inset-right,0px));align-items:flex-end}
+.hud .bl{bottom:calc(20px + env(safe-area-inset-bottom,0px));left:calc(22px + env(safe-area-inset-left,0px))}
+.hud .br{bottom:calc(20px + env(safe-area-inset-bottom,0px));right:calc(22px + env(safe-area-inset-right,0px));align-items:flex-end}
+.sticker{color:var(--snow)}
+.peak{font-size:12px;font-weight:600;letter-spacing:.22em;color:var(--dim)}
+.hearts{display:flex;gap:6px}
+.tricky{position:relative;display:block;width:132px;height:18px;padding:0;margin-top:4px;border:none;border-radius:0;background:transparent;text-align:left;cursor:default;pointer-events:none}
+.tricky i{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--line);border-radius:2px}
+.tricky i::after{content:"";position:absolute;inset:0;width:var(--fill,0%);background:var(--amber);border-radius:2px;transition:width .25s}
+.tricky span{position:absolute;left:0;top:0;font-size:10px;font-weight:600;letter-spacing:.2em;color:var(--dim)}
+.tricky.ready{pointer-events:auto;cursor:pointer}
+.tricky.ready span,.tricky.on span{color:var(--amber)}
+.tricky.ready i{box-shadow:0 0 10px rgba(230,194,122,.7)}
+@media (prefers-reduced-motion:no-preference){.tricky.ready i{animation:trickyPulse 1.2s ease-in-out infinite}}
+@keyframes trickyPulse{50%{box-shadow:0 0 2px rgba(230,194,122,.3)}}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line)}
+.opt:last-of-type{border-bottom:1px solid var(--line)}
+.opt b{font-weight:600;letter-spacing:.06em}
+.opt p{font-size:13px;margin-top:4px}
+.opt button{min-width:76px}
+.opt button[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
+.heart{width:7px;height:7px;border-radius:50%;background:var(--rose)}
+.heart.off{background:transparent;box-shadow:inset 0 0 0 1px var(--dim)}
+.score{font-size:26px;font-weight:500;letter-spacing:.04em}
+.combo{font-size:12px;font-weight:600;letter-spacing:.18em;color:var(--amber)}
+.gauges{display:flex;gap:22px}
+.gauge small{display:block;font-size:10px;letter-spacing:.2em;color:var(--snow);opacity:.75;font-weight:600}
+.gauge small:last-child{display:none}
+.gauge b{font-size:20px;font-weight:500}
+.progress{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(30vw,260px);height:2px;background:var(--line);overflow:hidden;pointer-events:none}
+.progress i{display:block;height:100%;width:0;background:var(--snow);opacity:.7}
+.music{width:min(240px,46vw);text-align:right}
+.music .np{font-size:12px;color:var(--snow);opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.music .np b{color:var(--snow);font-weight:500}
+.eq{display:flex;align-items:flex-end;justify-content:flex-end;gap:3px;height:14px;margin-top:6px}
+.eq i{width:3px;border-radius:2px;height:10%;background:var(--teal);opacity:.75}
+.fx{display:none}
+
+.balance{position:fixed;left:50%;bottom:calc(64px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(220px,50vw);height:4px;border-radius:2px;background:var(--line);pointer-events:none}
+.balance::before{content:"";position:absolute;left:35%;right:35%;top:0;bottom:0;background:rgba(159,207,176,.35);border-radius:2px}
+.balance i{position:absolute;top:-4px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--snow);left:50%}
+.errnote{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(92vw,640px);background:var(--glass);border:1px solid var(--rose);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--snow);z-index:20;pointer-events:none;overflow-wrap:anywhere}
+.popup{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%) translateY(6px);text-align:center;pointer-events:none;opacity:0;transition:opacity .35s,transform .35s}
+.popup.show{opacity:1;transform:translate(-50%,-50%)}
+.popup .t{font-size:clamp(22px,3.6vw,38px);font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--snow);text-shadow:0 1px 3px rgba(15,18,44,.75),0 2px 20px rgba(15,18,44,.7);text-wrap:balance}
+.popup .s{margin-top:6px;font-size:clamp(12px,1.6vw,15px);font-weight:600;letter-spacing:.2em;color:var(--amber)}
+.popup .s:empty{display:none}
+.popup.bad .t{color:var(--rose)}
+
+/* Menus */
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:linear-gradient(180deg,rgba(15,18,34,.1),rgba(15,18,34,.55))}
+.panel{position:relative;background:var(--glass);color:var(--snow);border:1px solid var(--line);border-radius:14px;padding:26px 28px;max-width:540px;width:100%;display:flex;flex-direction:column;gap:16px;max-height:100%;overflow:auto;box-shadow:0 20px 60px rgba(5,6,14,.45)}
+.tape{display:none}
+.logo{font-size:clamp(34px,7vw,60px);font-weight:500;line-height:1;letter-spacing:.2em;color:var(--snow);margin:2px 0 4px}
+.logo span{display:block;color:var(--teal)}
+h2{font-size:22px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;margin:0;color:var(--snow);text-wrap:balance}
+p{margin:0;line-height:1.55;color:var(--dim);max-width:60ch;font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font-family:var(--body);font-weight:600;font-size:14px;letter-spacing:.1em;background:transparent;color:var(--snow);border:1px solid var(--line);border-radius:999px;padding:10px 18px;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+button.primary{background:var(--snow);color:var(--ink);border-color:var(--snow)}
+button:hover{border-color:var(--dim)}
+button:focus-visible,button.focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 2px var(--teal)}
+button.primary:focus-visible,button.primary.focus{background:var(--teal);border-color:var(--teal);color:var(--ink)}
+button:active{opacity:.8}
+button:disabled{opacity:.5}
+.meta{font-size:13px;color:var(--dim);display:flex;gap:18px;flex-wrap:wrap;font-weight:500}
+.meta b{color:var(--snow);font-weight:600}
+.keys{font-size:12px;color:var(--dim);line-height:1.7;font-weight:500}
+.keys b{color:var(--snow);font-weight:600}
+input[type=text]{font-family:var(--body);font-size:15px;background:rgba(232,236,245,.06);color:var(--snow);border:1px solid var(--line);border-radius:999px;padding:9px 16px;flex:1;min-width:0}
+input[type=text]:focus,input[type=text].focus{outline:none;border-color:var(--teal)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:620px){.cards{grid-template-columns:1fr}}
+.card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:16px;height:100%;border-radius:12px;background:rgba(232,236,245,.04);letter-spacing:0}
+.card .ico{width:30px;height:30px}
+.card .nm{font-size:15px;font-weight:600;letter-spacing:.08em;color:var(--snow)}
+.card .ds{font-size:13px;color:var(--dim);line-height:1.4;font-weight:500}
+.card .lv{font-size:10px;letter-spacing:.18em;font-weight:600;color:var(--amber)}
+.status{font-size:13px;color:var(--amber);min-height:1.2em;font-weight:500}
+.panel.lib{max-width:920px;height:min(92vh,980px);gap:12px}
+.libhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
+.shuf{font-size:11px;padding:6px 12px}
+.shuf[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
+.queue{font-size:12px;font-weight:500;color:var(--dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{font-size:12px;padding:7px 14px}
+.tabs button.on{background:rgba(232,236,245,.12);border-color:var(--snow)}
+.crumb{font-size:18px;font-weight:500;letter-spacing:.06em;color:var(--snow)}
+.crumb:empty{display:none}
+.liblist{flex:1;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.lrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 14px;text-align:left;padding:9px 14px;font-weight:500;font-size:14px;letter-spacing:0;border-radius:10px;border-color:transparent}
+.lrow .lt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lrow .ls{grid-column:1;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.lrow .lm{grid-row:1/span 2;grid-column:2;font-size:10px;font-weight:600;letter-spacing:.16em;color:var(--dim)}
+.lrow.added .lm{color:var(--sage)}
+.lrow.added .lt::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--sage);margin:0 8px 2px 0}
+.lrow.focus,.lrow:focus-visible{background:rgba(232,236,245,.08);box-shadow:inset 0 0 0 1px var(--teal)}
+.lrow.note{color:var(--dim);border:none}
+
+@media (min-width:900px) and (min-aspect-ratio:11/10){#scrTitle{justify-content:flex-start;padding-left:5vw;background:linear-gradient(90deg,rgba(15,18,34,.55),rgba(15,18,34,0) 62%)}#scrTitle .panel{max-width:500px}}
+/* Touch */
+.touch{position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+.touch .grp{display:flex;gap:12px;pointer-events:auto}
+.tb{width:62px;height:62px;border-radius:50%;padding:0;font-size:11px;background:rgba(15,18,34,.35);border-color:var(--line)}
+.tb.on{background:rgba(232,236,245,.25)}
+@media (prefers-reduced-motion:reduce){button,.popup{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="progress" id="progress" hidden><i id="progFill"></i></div>
+<div class="hud" id="hud" hidden>
+  <div class="tl">
+    <div class="sticker peak"><span id="peakLbl">PEAK 1</span></div>
+    <div class="hearts" id="hearts"></div>
+    <button class="tricky" id="tricky" tabindex="-1" aria-label="Tricky meter"><i id="trickyFill"></i><span id="trickyLbl">TRICKY</span></button>
+  </div>
+  <div class="tr">
+    <div class="sticker score"><span id="scoreLbl">0</span></div>
+    <div class="sticker combo" id="comboWrap" hidden><span id="comboLbl"></span></div>
+  </div>
+  <div class="bl">
+    <div class="gauges">
+      <div class="sticker gauge alt"><div><small>ALTITUDE</small><b id="altLbl">0</b><small>METERS</small></div></div>
+      <div class="sticker gauge"><div><small>SPEED</small><b id="spdLbl">0</b><small>KM/H</small></div></div>
+    </div>
+  </div>
+  <div class="br">
+    <div class="sticker music"><div>
+      <div class="np">NOW PLAYING · <b id="npLbl">—</b></div>
+      <div class="eq" id="eq"></div>
+      <div class="fx" id="fxLbl"></div>
+    </div></div>
+  </div>
+</div>
+<div class="balance" id="balance" hidden><i id="balMark"></i></div>
+<div class="errnote" id="errNote" hidden></div>
+<div class="popup" id="popup"><div class="t" id="popT"></div><div class="s" id="popS"></div></div>
+
+<div class="touch" id="touch" hidden>
+  <div class="grp">
+    <button class="tb" data-k="left" aria-label="Steer left">&lt;</button>
+    <button class="tb" data-k="right" aria-label="Steer right">&gt;</button>
+  </div>
+  <div class="grp">
+    <button class="tb" data-k="grab" aria-label="Grab">GRAB</button>
+    <button class="tb" data-k="down" aria-label="Tuck or backflip">TUCK</button>
+    <button class="tb" data-k="jump" aria-label="Jump">JUMP</button>
+  </div>
+</div>
+
+<!-- Title -->
+<div class="screen" id="scrTitle">
+  <div class="panel">
+    <div class="tape"></div>
+    <div class="logo">Powder<span>Pulse</span></div>
+    <p>Drop In for a roguelite run: clear peaks, pick upgrades, don't run out of hearts. Free Ride is endless mountains with no pressure. Snowskate takes a bindingless deck into snowy streets full of rails, ledges and stairs. Your music bends with every ride.</p>
+    <div class="row">
+      <button class="primary" id="btnStart">DROP IN</button>
+      <button class="primary" id="btnFree">FREE RIDE</button>
+      <button class="primary" id="btnSkate">SNOWSKATE</button>
+      <button id="btnMusic">MUSIC: <span id="srcLbl">DEMO TRACK</span></button>
+      <button id="btnOptions">OPTIONS</button>
+    </div>
+    <div class="meta"><span>Best run <b id="bestLbl">0</b></span><span>Best peak <b id="bestPeakLbl">0</b></span></div>
+    <div class="keys">
+      <b>Snowboard</b> left stick steer · stick down tuck · A jump (tap at the lip for extra pop) · in the air: stick spins and flips; hold X Indy, B Method, LB Tail, RB Nose · on the snow: hold LB/RB to press, steer while pressing to butter · RT tuck · Y next song · Menu pause<br>
+      <b>Snowskate</b> RT push · A ollie onto rails and ledges · X kickflip · B heelflip · LB shove-it · RB tre flip · stick up/down manual · stick left/right to balance grinds<br>
+      <b>Tricky mode</b> land six tricks to fill the meter, then press LT for 10 seconds of extra speed and faster spins<br>
+      <b>Keyboard</b> arrows / WASD · Space jump · J K Q E tricks and grabs · Shift tuck or push · T Tricky mode · N next song · Esc pause
+    </div>
+  </div>
+</div>
+
+<!-- Music -->
+<div class="screen" id="scrMusic" hidden>
+  <div class="panel lib">
+    <div class="tape"></div>
+    <div class="libhead"><h2>Your music</h2><div class="queue" id="queueLbl">Up next: demo track</div><button class="shuf" id="btnShuffle" aria-pressed="true">SHUFFLE ON</button></div>
+    <p id="musicNote">Pick songs from a USB drive or this device. The game plays them itself, so it can reshape them as you ride.</p>
+    <div class="row" id="srcRow">
+      <button id="btnNas">FIND MY MUSIC</button>
+      <button id="btnFiles">PICK SONGS</button>
+      <button id="btnFolder">PICK A FOLDER</button>
+      <button id="btnDemo">DEMO TRACK</button>
+    </div>
+    <div class="row" id="urlRow">
+      <input type="text" id="urlIn" placeholder="Stream or playlist URL (.mp3, .m3u)" aria-label="Stream or playlist URL">
+      <button id="btnUrl">ADD</button>
+    </div>
+    <div class="status" id="musicStatus"></div>
+    <div class="tabs" id="libTabs">
+      <button data-tab="songs">SONGS</button>
+      <button data-tab="artists">ARTISTS</button>
+      <button data-tab="albums">ALBUMS</button>
+      <button data-tab="genres">GENRES</button>
+      <button data-tab="years">YEARS</button>
+      <button data-tab="playlist">PLAYLIST <span id="plCount">0</span></button>
+    </div>
+    <div class="row"><input type="text" id="libSearch" placeholder="Search songs, artists, albums, genres" aria-label="Search your music"></div>
+    <div class="crumb" id="libCrumb"></div>
+    <div class="liblist" id="libList"></div>
+    <div class="row" id="libActions"></div>
+    <div class="keys" id="libKeys"><b>A</b> add or open · <b>X</b> play now · <b>B</b> back · <b>LB RB</b> tabs · <b>LT RT</b> page</div>
+    <div class="row"><button class="primary" id="btnMusicBack">DONE</button></div>
+  </div>
+  <input type="file" id="fileIn" accept="audio/*,.mp3,.m4a,.flac,.ogg,.wav,.aac" multiple hidden>
+  <input type="file" id="folderIn" webkitdirectory directory multiple hidden>
+</div>
+
+<!-- Power-up pick -->
+<div class="screen" id="scrPick" hidden>
+  <div class="panel" style="max-width:820px">
+    <div class="tape"></div>
+    <h2 id="pickTitle">Peak cleared</h2>
+    <p id="pickSub">Choose one upgrade for the next mountain.</p>
+    <div class="cards" id="cards"></div>
+  </div>
+</div>
+
+<!-- Pause -->
+<div class="screen" id="scrPause" hidden>
+  <div class="panel" style="max-width:440px">
+    <div class="tape"></div>
+    <h2>Paused</h2>
+    <p id="pauseInfo"></p>
+    <div class="row">
+      <button class="primary" id="btnResume">RESUME</button>
+      <button id="btnNewMtn" hidden>NEW MOUNTAIN</button>
+      <button id="btnPauseMusic">MUSIC</button>
+      <button id="btnPauseOptions">OPTIONS</button>
+      <button id="btnSkip">NEXT SONG</button>
+      <button id="btnQuit">QUIT RUN</button>
+    </div>
+  </div>
+</div>
+
+<!-- Options -->
+<div class="screen" id="scrOptions" hidden>
+  <div class="panel" style="max-width:460px">
+    <h2>Options</h2>
+    <div class="opt">
+      <div><b>Tricky meter</b><p>Fills as you land six tricks. Press LT (T on a keyboard, or tap the meter) for 10 seconds of faster riding and quicker spins.</p></div>
+      <button id="optTricky" aria-pressed="true">ON</button>
+    </div>
+    <div class="opt">
+      <div><b>Trees</b><p>Turn off for open slopes with nothing in your way. Rocks and everything else stay.</p></div>
+      <button id="optTrees" aria-pressed="true">ON</button>
+    </div>
+    <div class="opt">
+      <div><b>Graphics</b><p>High has full shadows, light shafts and speed blur. Light is easier on phones. <span id="gfxNow"></span></p></div>
+      <button id="optGfx">AUTO</button>
+    </div>
+    <div class="row"><button class="primary" id="btnOptionsBack">DONE</button></div>
+  </div>
+</div>
+
+<!-- Game over -->
+<div class="screen" id="scrOver" hidden>
+  <div class="panel" style="max-width:460px">
+    <div class="tape"></div>
+    <h2>Wiped out</h2>
+    <div class="meta"><span>Score <b id="ovScore">0</b></span><span>Peaks cleared <b id="ovPeaks">0</b></span><span>Best <b id="ovBest">0</b></span></div>
+    <p id="ovPowers"></p>
+    <div class="row">
+      <button class="primary" id="btnAgain">NEW RUN</button>
+      <button id="btnTitle">TITLE</button>
+    </div>
+  </div>
+</div>
+
+<script>/*GAME*/</script>
+
+</body>
+</html>

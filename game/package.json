@@ -1,0 +1,1 @@
+{ "name": "powder-pulse", "private": true, "type": "module", "scripts": { "build": "node build.mjs" }, "dependencies": { "@fontsource/chakra-petch": "5.2.7", "esbuild": "0.25.12", "three": "0.187.0" } }
