@@ -82,8 +82,10 @@ for (const [mode, button, viewport] of [
   await page.click('#optTrees'); await page.waitForTimeout(500);
   await page.click('#btnOptionsBack'); await page.click('#btnResume'); await page.waitForTimeout(1500);
   const back = await page.evaluate(() => ({ trees: window.__pp.course.trees.length, state: window.__pp.state, z: window.__pp.P.z }));
-  await page.waitForTimeout(800);
-  const z2 = await page.evaluate(() => window.__pp.P.z);
+  // no GPU here, so a frame can take a second: poll, and report how long it took
+  const t0 = Date.now(); let z2 = back.z;
+  while (!(z2 > back.z) && Date.now() - t0 < 10000) { await page.waitForTimeout(200); z2 = await page.evaluate(() => window.__pp.P.z); }
+  console.log(`   moved after ${Date.now() - t0} ms`);
   console.log(`== trees: off -> title ${titleTrees}, free ride ${rideTrees}; back on mid-ride -> ${back.trees} trees, state ${back.state}, ${z2 > back.z ? 'moving' : 'NOT MOVING'}`);
   problems.forEach(p => console.log('   ' + p.split('\n').slice(0,6).join('\n      ')));
   if(titleTrees !== 0 || rideTrees !== 0 || back.trees === 0 || !(z2 > back.z) || problems.length) failed = true;
