@@ -5,6 +5,7 @@ import { renderer, camera, backdrop, U, view, quality, present, resize, setMood,
 import { buildCourse, stream, buildGems, setGem, gemsDirty } from './course.js';
 import * as rider from './rider.js';
 import * as FX from './fx.js';
+import { animate, pose, stumble, resetAnim } from './anim.js';
 const tmpV = new THREE.Vector3();
 
 // Any error shows as a small note (and goes to the Xbox log), so a problem never looks like a frozen screen.
@@ -508,7 +509,7 @@ function startPeak(){
   showCourse();
   P.x=0; P.z=12; P.y=groundH(0,12); P.vy=0; P.heading=0; P.speed=10; P.grounded=true; P.airT=0;
   P.spin=0; P.flip=0; P.crashT=0; P.invuln=1; P.crashed=false; P.shield=pw('shield'); P.groundT=0; P.bigAir=false; P.grab=null; P.grabT=0; P.grabName=null;
-  rider.flipG.rotation.set(0,0,0); timeScale = 1; P.squash = 0; P.squashV = 0; P.spinVel = 0; P.flipVel = 0;
+  rider.flipG.rotation.set(0,0,0); timeScale = 1; P.squash = 0; P.squashV = 0; P.spinVel = 0; P.flipVel = 0; resetAnim();
   FX.reset();
   state='ride'; camYaw=0; placeCamera(1, true); rider.resetScarf();
   showScreen(null);
@@ -540,7 +541,8 @@ function crash(reason){
   state='crash'; P.speed*=0.35; run.combo=0; P.grab=null; timeScale = 1; P.grind = null; P.manual = null; P.bt = null; P.btDone.length = 0; P.press = null; P.bal = 0;
   P.crashT = isFree() ? 1.1 : 1.6;
   if(!isFree()){ run.hearts--; renderHearts(); }
-  P.tumble.set((Math.random()-.5)*14, (Math.random()-.5)*10, (Math.random()-.5)*14);
+  // thrown mostly forward, with some roll and turn; the spin so far carries on from where it is
+  P.tumble.set(5 + Math.random()*4, (Math.random()-.5)*7, (Math.random()-.5)*8); P.spin = 0;
   Music.crash(); shake = reduceMotion ? 0 : 0.6;
   FX.landing(P, Math.max(14, -P.vy + P.speed*0.4)); FX.pop(P, 4, 0.9);
   const sub = isFree() ? 'SHAKE IT OFF' : (run.hearts>0 ? `${run.hearts} ${run.hearts===1?'HEART':'HEARTS'} LEFT` : 'RUN OVER');
@@ -550,7 +552,7 @@ const GRAB_NAMES = { indy:'Indy', method:'Method', tail:'Tail Grab', nose:'Nose 
 function scoreTrick(names, pts, opts={}){
   if(opts.sketchy){
     pts = Math.round(pts*0.4/10)*10; run.score += pts; run.combo = 0; P.speed *= 0.7;
-    P.squashV -= 3; pose.hv -= 2; P.lean = (Math.random()<.5?-1:1)*0.5;
+    P.squashV -= 3; pose.hv -= 2; stumble(); P.lean = (Math.random()<.5?-1:1)*0.4;
     popup('Sketchy!', names.length ? `${names.join(' + ')} · +${pts.toLocaleString()}` : 'SAVED IT', true);
     Music.land(true); if(!reduceMotion) shake = Math.max(shake, 0.4);
     return;
@@ -872,7 +874,14 @@ function step(dt){
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     P.x += fx*P.speed*dt; P.z += fz*P.speed*dt;
     P.y = Math.max(groundH(P.x,P.z), P.y + P.vy*dt); P.vy -= G*dt;
-    rider.flipG.rotation.x += P.tumble.x*dt; rider.flipG.rotation.z += P.tumble.z*dt; rider.spinG.rotation.y += P.tumble.y*dt;
+    const fr = rider.flipG.rotation, sr = rider.spinG.rotation;
+    if(P.crashT < 0.5 && getsUp()){                 // roll through onto the feet instead of snapping upright
+      const k = 1-Math.exp(-dt*10), home = a => Math.round(a/TAU)*TAU;
+      fr.x = lerp(fr.x, home(fr.x), k); fr.z = lerp(fr.z, home(fr.z), k); sr.y = lerp(sr.y, home(sr.y), k); P.heading = lerp(P.heading, 0, k); P.lean = lerp(P.lean, 0, k);
+    } else {
+      const slow = Math.exp(-dt*1.5); P.tumble.multiplyScalar(slow);
+      fr.x += P.tumble.x*dt; fr.z += P.tumble.z*dt; sr.y += P.tumble.y*dt;
+    }
     if(P.crashT <= 0){
       if(run.hearts <= 0){ gameOver(); return; }
       state='ride'; P.invuln=1.6; P.crashed=true; P.spin=0; P.flip=0; P.heading=0; P.speed=Math.max(P.speed,8); P.grounded=true; P.y=groundH(P.x,P.z); P.vy=0;
@@ -1107,12 +1116,12 @@ function placeCamera(dt, snap){
   const air = !P.grounded && state==='ride' && !P.grind;
   const skate = isSkate();
   // always right behind the rider; on the snowskate it rides lower and closer
-  const back = skate ? 4.4 + P.speed*0.05 : 6.3 + P.speed*0.06 + (air && P.bigAir ? Math.min(P.airT*4, 5) : 0);
-  const up = skate ? 1.7 + (air ? Math.min(P.airT*1.2, 1.4) : 0) : 2.75 + (air ? Math.min(P.airT*1.5, P.bigAir ? 4.5 : 2.5) : 0);
+  const back = skate ? 3.9 + P.speed*0.045 : 5.3 + P.speed*0.045 + (air && P.bigAir ? Math.min(P.airT*1.6, 2) : 0);
+  const up = skate ? 1.7 + (air ? Math.min(P.airT*1.2, 1.4) : 0) : 2.35 + (air ? Math.min(P.airT*1.2, P.bigAir ? 2.4 : 1.6) : 0);
   P.camSide = 0;
   const tx = P.x - Math.sin(camYaw)*back + Math.cos(camYaw)*P.camSide, tz = P.z - Math.cos(camYaw)*back - Math.sin(camYaw)*P.camSide;
   const ty = Math.max(P.y + up, groundH(tx,tz) + 2);
-  const k = snap ? 1 : 1-Math.exp(-dt*6);
+  const k = snap ? 1 : 1-Math.exp(-dt*9);
   camera.position.x = lerp(camera.position.x, tx, k);
   camera.position.y = lerp(camera.position.y, ty, snap ? 1 : 1-Math.exp(-dt*(air ? 7 : 4)));
   camera.position.z = lerp(camera.position.z, tz, k);
@@ -1131,7 +1140,10 @@ function updateRider(dt){
   animateRider(dt);
   // a little squash and stretch: long on takeoff, low on landing, then it springs back
   P.squashV += (-P.squash)*140*dt; P.squashV *= Math.exp(-10*dt); P.squash = clamp(P.squash + P.squashV*dt, -0.22, 0.18);
-  rider.flipG.scale.set(1 - P.squash*0.4, 1 + P.squash*0.8, 1 - P.squash*0.4);
+  rider.flipG.scale.set(1 - P.squash*0.16, 1 + P.squash*0.32, 1 - P.squash*0.16);   // just a hint: the joints do the real work
+  // a tumbling body rests on the snow, whichever side is down
+  const upY = state==='crash' ? Math.cos(rider.flipG.rotation.x)*Math.cos(rider.flipG.rotation.z) : 1, midY = upY > 0 ? 0.34 + 0.61*upY : 0.34 - 0.36*upY;
+  rider.flipG.position.y = state==='crash' ? lerp(rider.flipG.position.y, midY, 1-Math.exp(-dt*14)) : lerp(rider.flipG.position.y, 0.95, 1-Math.exp(-dt*16));
   rider.root.updateMatrixWorld(true);
   const tricking = state==='ride' && ((!P.grounded && P.airT > 0.12 && (Math.abs(P.spinVel) > 2 || Math.abs(P.flipVel) > 2 || P.grab || P.airT > 0.8)) || (Tricky.on && !P.grounded));
   rider.tips.forEach((tip, i) => { tip.getWorldPosition(tmpV); FX.streaks[i].push(tmpV, tricking); });
@@ -1179,89 +1191,18 @@ function updateHud(dt){
   renderTricky();
 }
 
-/* Procedural animation: every joint chases a target pose; body height rides a spring so landings compress and bounce */
-const pose = { h:0.6, hv:0, bend:0.2, twist:-0.35, look:-1.1, tilt:0, tz:0, tx:0, boardX:0,
-  arms:[{r:0.55,s:0.15,e:0.45},{r:0.45,s:-0.1,e:0.35}] };
-let flailT = 0, flail = null;
-function animateRider(dt){
-  const t = performance.now()/1000;
-  const ls = Math.cos(P.spin) >= 0 ? 1 : -1;        // riding regular or switch
-  const air = !P.grounded && state !== 'crash';
-  const spdF = clamp(P.speed/30, 0, 1), st = input.turn;
-  let H, bend, twist, look, tilt = 0, tz = 0, tx = 0;
-  let A;
-  const wob = Math.sin(t*7.3)*0.05;
-  if(state !== 'crash' && P.grind){
-    // grinding: low and quiet, arms out, everything leaning with the balance
-    const slide = P.grind.slide;
-    H = 0.44; bend = 0.32; twist = (slide ? -0.6 : -0.25)*ls; look = (slide ? -1.4 : -1.05)*ls; tilt = P.bal*0.45;
-    A = [{ r:1.55 + P.bal*0.7 + wob, s:0.25, e:0.35 }, { r:1.45 - P.bal*0.7 - wob, s:0.05, e:0.3 }];
-  } else if(state === 'crash'){
-    flailT -= dt;
-    if(flailT <= 0 || !flail){ flailT = 0.14; flail = [0,1].map(() => ({ r:Math.random()*2.6, s:(Math.random()-.5)*3, e:Math.random()*1.6 })); }
-    A = flail; H = 0.66; bend = 0.25 + Math.sin(t*11)*0.25; twist = Math.sin(t*9)*0.7; look = -ls;
-  } else if(air){
-    const g = P.grab, fl = Math.sin(t*8)*0.14;
-    const spinAmt = clamp(Math.abs(P.spinVel)/7, 0, 1), flipAmt = clamp(Math.abs(P.flipVel)/5.5, 0, 1);
-    H = g ? 0.24 : 0.47 - spinAmt*0.1 - flipAmt*0.22;                       // knees come way up into tricks
-    bend = 0.32 + flipAmt*0.6 + (g==='indy' ? 0.78 : 0) + (g==='method' ? 0.10 : 0);
-    // the upper body winds ahead of the spin and the arms whip around it
-    twist = clamp(P.spinVel*0.13, -1.25, 1.25) - 0.2*ls;
-    look = -1.05*ls + clamp(P.spinVel*0.09, -0.8, 0.8);
-    A = [{ r:1.25+fl, s:0.25, e:0.3 }, { r:1.1-fl, s:0.1, e:0.35 }];
-    if(spinAmt > 0.3) A = [{ r:0.35, s:0.9, e:1.5 }, { r:0.35, s:0.9, e:1.5 }];               // arms tucked in to spin fast
-    if(flipAmt > 0.3) A = [{ r:0.25, s:1.5, e:1.0 }, { r:0.25, s:1.5, e:1.0 }];               // hugging the knees
-    if(g === 'indy'){ A = [{ r:2.7, s:0.5, e:0.15 }, { r:0.1, s:1.5, e:0.1 }]; tx = 0.5*ls; }  // style arm up, board poked out
-    if(g === 'method'){ A = [{ r:0.3, s:-1.2, e:0.2 }, { r:2.5, s:0.6, e:0.2 }]; tz = 0.95; }  // board pulled up behind the back
-    if(g === 'tail'){ A = [{ r:2.2, s:0.4, e:0.3 }, { r:0.2, s:-0.7, e:0.15 }]; tx = -0.45; bend = 0.75; }     // back hand to the tail, nose up
-    if(g === 'nose'){ A = [{ r:0.15, s:1.45, e:0.1 }, { r:2.3, s:0.3, e:0.3 }]; tx = 0.5; bend = 0.95; }     // front hand to the nose, tail kicked up
-    if(P.bt){ H = 0.3; bend = 0.4; A = [{ r:1.4+fl, s:0.4, e:0.5 }, { r:1.3-fl, s:0.2, e:0.5 }]; }   // snowskate flip: knees up, board turns below
-  } else {
-    const tuck = input.tuck ? 1 : 0, sway = Math.sin(t*1.7)*0.07, breathe = Math.sin(t*2.3)*0.012*(1-spdF);
-    H = 0.53 - tuck*0.12 - Math.abs(st)*0.1*(0.4+spdF) + breathe;
-    bend = 0.29 + tuck*0.46 + Math.abs(st)*0.14 + spdF*0.06;
-    twist = (-0.32 + st*0.32)*ls;                       // shoulders counter-rotate into the carve
-    look = (-1.1 + st*0.28)*ls;                         // eyes down the fall line, peeking into the turn
-    tilt = st*0.1;
-    A = [{ r:0.82-tuck*.3+st*0.35*ls+sway, s:0.2+tuck*0.9, e:0.6+tuck*0.8 },
-         { r:0.74-tuck*.3-st*0.35*ls-sway, s:-0.1+tuck*0.95, e:0.5+tuck*0.8 }];
-    if(P.press){                                         // press/butter: weight thrown over the nose or tail, arms wide
-      const n = P.press === 'nose' ? 1 : -1;
-      tx = n*0.34; bend = 0.45; twist = (-0.5 + clamp(P.spinVel*0.08,-0.6,0.6))*ls; H = 0.5;
-      A = [{ r:1.35 + wob, s:0.35*n, e:0.3 }, { r:1.2 - wob, s:-0.2*n, e:0.3 }];
-    }
-    if(P.manual){                                        // snowskate manual: balance point on the tail (or nose)
-      const n = P.manual === 'nose' ? 1 : -1;
-      tx = n*0.26; bend = 0.25 + (n>0 ? 0.25 : 0); H = 0.52; tilt = P.bal*0.3;
-      A = [{ r:1.3 + P.bal*0.6 + wob, s:0.3, e:0.3 }, { r:1.2 - P.bal*0.6 - wob, s:0, e:0.3 }];
-    }
-    if(P.pushT > 0){                                     // snowskate push: crouch and kick
-      const ph = Math.sin(P.pushT*9);
-      H = 0.5 + ph*0.06; bend = 0.35; twist = -0.55*ls;
-      A = [{ r:0.4, s:0.5 + ph*0.3, e:0.6 }, { r:0.5, s:-0.4 - ph*0.3, e:0.4 }];
-    }
-  }
-  pose.hv += (H - pose.h)*170*dt; pose.hv *= Math.exp(-14*dt); pose.h = clamp(pose.h + pose.hv*dt, 0.22, 0.73);
-  const k = 1-Math.exp(-dt*11);
-  pose.bend = lerp(pose.bend, bend, k); pose.twist = lerp(pose.twist, twist, k); pose.look = lerp(pose.look, look, k*0.7);
-  pose.tilt = lerp(pose.tilt, tilt, k); pose.tz = lerp(pose.tz, tz, k*0.8); pose.tx = lerp(pose.tx, tx, k*0.8);
-  // arms ride springs, so they overshoot a little and settle: follow-through instead of snapping to poses
-  const stiff = state==='crash' ? 260 : 120, damp = state==='crash' ? 16 : 10;
-  for(let i=0;i<2;i++) for(const key of ['r','s','e']){
-    const vk = key+'v', a = pose.arms[i];
-    a[vk] = ((a[vk] || 0) + (A[i][key] - a[key])*stiff*dt) * Math.exp(-damp*dt);
-    a[key] += a[vk]*dt;
-  }
-  // snowskate flip tricks spin the deck under the feet; the feet lift to let it turn. Grabs pull the board up to the hand.
-  let lift = 0, ry = 0, rz = 0;
-  if(P.bt){ const e = 1 - Math.pow(1 - Math.min(1, P.bt.prog), 2); ry = P.bt.ry*e; rz = P.bt.rx*e; lift = Math.sin(Math.min(1, P.bt.prog)*Math.PI)*0.34; }
-  const g = air && P.grab; pose.gw = lerp(pose.gw || 0, g ? 1 : 0, 1-Math.exp(-dt*(g ? 10 : 14))); if(g) pose.gn = g;
-  const G = GRAB_AT[pose.gn || 'indy'];
-  rider.applyPose({ h:pose.h, bend:pose.bend, twist:pose.twist, look:pose.look, tilt:pose.tilt, tz:pose.tz, tx:pose.tx, nod:clamp(pose.hv*0.03, -0.12, 0.12), lift, boardLift:0.55, boardY:ry, boardZ:rz, ls, arms:pose.arms, grabW:pose.gw, grabHand:G.hand, grabAt:G.at[ls] });
+/* seconds until the next lip or edge in front of the rider, so the body can load up for it */
+function lipAhead(){
+  if(state !== 'ride' || !P.grounded) return 9;
+  const v = Math.max(P.speed*Math.cos(P.heading), 1); let best = 9;
+  for(const k of course.kickers){ const s = (k.z + k.len - P.z)/v; if(s > -0.02 && s < best && Math.abs(P.x - k.x) < k.w + 0.5) best = s; }
+  for(const cl of course.cliffs){ const s = (cl.z - P.z)/v; if(s > -0.02 && s < best) best = s; }
+  return best;
 }
-/* which hand goes where (model space, riding regular = 1 / switch = -1) */
-const at3 = (x,y,z) => ({ 1:new THREE.Vector3(x,y,z), [-1]:new THREE.Vector3(x,y,-z) });
-const GRAB_AT = { indy:{ hand:-1, at:at3(0.14,0.10,-0.02) }, method:{ hand:1, at:at3(-0.15,0.10,0.05) }, tail:{ hand:-1, at:at3(0,0.13,-0.72) }, nose:{ hand:1, at:at3(0,0.13,0.72) } };
+const getsUp = () => isFree() || run.hearts > 0;
+function animateRider(dt){
+  rider.applyPose(animate(dt, { P, state, input, skate:isSkate(), groundH, timeToLand, lip:lipAhead(), crashLeft:P.crashT, getsUp:getsUp() }));
+}
 /* ---------- Graphics setting ---------- */
 const Gfx = { want: store('pp_gfx') || 'auto', slow:false };
 const autoTier = () => (isTouch && !bridge) || Gfx.slow ? 'light' : 'high';
@@ -1330,7 +1271,8 @@ function frame(now){
 }
 requestAnimationFrame(frame);
 showScreen('scrTitle');
-window.__pp = { P, get run(){return run;}, get state(){return state;}, get course(){return course;}, startRun, startFree, startSkate, Music, Tricky, Opts, Gfx, renderer, quality,
+window.__pp = { P, get run(){return run;}, get state(){return state;}, get course(){return course;}, startRun, startFree, startSkate, Music, Tricky, Opts, Gfx, renderer, quality, rider,
   // tests: stop the clock, play n seconds with chosen inputs, then draw one frame
   place(x, z, v){ Object.assign(P, { x, z, y:groundH(x,z), speed:v, heading:0, vy:0, grounded:true, invuln:9 }); placeCamera(1, true); popTimer = 0.01; }, hold(on){ held = on; last = performance.now(); }, go(sec, inp){ for(let t=0;t<sec;t+=1/60){ readInput(); Object.assign(input, typeof inp === 'function' ? inp(P, course) : inp); if(input.steer !== undefined) input.turn = -input.steer; tick(1/60); } stream(P.z, true); }, draw(){ updateHud(1); draw(); },
+  shoot(c){ const f = new THREE.Vector3(P.x, P.y + 0.75, P.z), h = P.heading; camera.position.set(P.x + c[0]*Math.cos(h) + c[2]*Math.sin(h), P.y + c[1], P.z - c[0]*Math.sin(h) + c[2]*Math.cos(h)); camera.position.y = Math.max(camera.position.y, groundH(camera.position.x, camera.position.z) + 0.4); camera.lookAt(f); camera.fov = 42; camera.updateProjectionMatrix(); draw(); },
   menu: { navMove, libTabStep, libPage, setLibrary, renderLib, pad(on){ padActive = on; }, get focused(){ return focusables()[menuFocus]; }, get tab(){ return Lib.tab; } } };

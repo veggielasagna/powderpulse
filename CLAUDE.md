@@ -4,7 +4,7 @@ Cel-shaded street-style snowboarding roguelite for Xbox Series X (Dev Mode first
 
 ## Layout
 - `game/` — the game's source (ES modules, three.js 0.187, Web Audio). `cd game && npm ci && node build.mjs` bundles everything (three.js and the font included) into the single file `PowderPulse/web/index.html`. Never edit that file by hand; commit it together with the source (the browser check fails if they differ). `--dev` builds it unminified.
-  - `src/world.js` course generation, `groundH`, `railAt`, title slope · `src/course.js` streamed 64 m chunks, props, streets · `src/gfx.js` renderer, light, shadows, sky, toon and ink materials, post, quality tiers · `src/rider.js` sculpted rider, skeleton, leg and hand IK, scarf · `src/fx.js` snow, tracks, streaks · `src/main.js` gameplay, music, menus, camera, main loop · `index.html` page shell and CSS.
+  - `src/world.js` course generation, `groundH`, `railAt`, title slope · `src/course.js` streamed 64 m chunks, props, streets · `src/gfx.js` renderer, light, shadows, sky, toon and ink materials, post, quality tiers · `src/rider.js` sculpted rider, skeleton, leg and hand IK, scarf · `src/anim.js` how the rider moves · `src/fx.js` snow, tracks, streaks · `src/main.js` gameplay, music, menus, camera, main loop · `index.html` page shell and CSS.
 - `PowderPulse/MainPage.xaml.cs` — UWP host: WebView2 on virtual host `game.powderpulse`; polls the controller with Windows.Gaming.Input and posts `{type:'pad', b, x, y, rt}` (bit i = standard Gamepad button i); serves USB songs at `https://music.powderpulse/<index><ext>` with CORS so Web Audio can process them.
 - Page → host: `{type:'music.requestLibrary', quiet}` (sent quietly at launch, and by Find my music) and `{type:'log', text}` (written to the log, e.g. songs that fail to play).
 - Host → page: the whole library in chunks of 800, `music.library` `{part, last, total, source, songs:[{k,t,a,l,g,y,n,d}]}` (k = NAS address or `usb:<i>`, t title, a artist, l album, g genre, y year, n track, d seconds), or `music.status` `{text}`.
@@ -25,6 +25,12 @@ Cel-shaded street-style snowboarding roguelite for Xbox Series X (Dev Mode first
 - Trees between the camera and the rider dissolve (SWAY block in the toon and ink shaders, `uRider`).
 - Light strings don't cast shadows (`noCast`): they alias into dotted lines.
 - Test hooks: `__pp.hold(true)`, `__pp.go(seconds, inputFn)`, `__pp.place(x, z, speed)`, `__pp.draw()` step the game without the clock, which is the way to take screenshots on a machine without a GPU. Positive steer lowers `P.heading`.
+
+## Rider motion (game/src/anim.js)
+- Every joint is a spring with its own speed and damping (`C(name, hz, damping)`), so motion travels: eyes, board and hips, back, shoulders, hands. `animate()` sets targets per situation (ride, lip ahead, air, spin, flip, grab, grind, press, manual, push, crash) and also pushes the springs with bumps, carving force and landings. Keep new poses as targets; never set a joint directly.
+- Toeside and heelside are different poses. `T.look` spots the direction of travel through spins. `shifty` moves the board against the shoulders in plain airs. `stroke` runs whole snowskate pushes. The last 0.5 s of a crash rolls the rider onto their feet (`getsUp`).
+- When a spin turns front into back the two arm springs are swapped, and a grab keeps the hand it started with (`gl`). Without both, hands teleport.
+- Tests: `__pp.shoot([side, up, ahead])` draws from a close camera, `__pp.rider.joints()` gives joint positions; a scan of random play should show no joint moving more than about 0.25 m in a frame.
 
 ## Game structure
 - Modes: `run` (roguelite), `free` (endless mountains), `skate` (endless snowskate street spots). `isFree()` is true for free and skate.
