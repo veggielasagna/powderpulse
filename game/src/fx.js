@@ -17,7 +17,8 @@ pts.frustumCulled = false; pts.renderOrder = 20; scene.add(pts); let at = 0, ali
 export function puff(x, y, z, vx, vy, vz, size, t, k) { const i = at = (at + 1) % N, j = i * 3; pos[j] = x; pos[j + 1] = y; pos[j + 2] = z; vel[j] = vx; vel[j + 1] = vy; vel[j + 2] = vz; life[i] = max[i] = t; s0[i] = size; kind[i] = k; dat[j + 2] = Math.random(); alive = 1; }
 export const spray = (x, y, z, vx, vy, vz) => puff(x, y, z, vx, vy, vz, rnd(.16, .34), rnd(.4, .8), 0);
 export function pop(P, n, s) { for (let i = 0; i < n * 3; i++) puff(P.x + rnd(-.4, .4), P.y + .1, P.z + rnd(-.4, .4), rnd(-1.6, 1.6), rnd(.8, 2.4), rnd(-1.6, 1.6) + Math.cos(P.heading) * P.speed * .25, s * rnd(.35, .8), rnd(.4, .8), i % 3 ? 0 : 1); }
-export function landing(P, hit) {
+export function landing(P, hit, skate) {
+  if (skate) { for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, s = rnd(1.2, 2.6); puff(P.x + Math.cos(a) * .4, P.y + .04, P.z + Math.sin(a) * .4, Math.cos(a) * s + Math.sin(P.heading) * P.speed * .3, rnd(.4, 1.1), Math.sin(a) * s + Math.cos(P.heading) * P.speed * .3, rnd(.05, .11), rnd(.2, .35), 0); } return; }   // the feet are the show here
   const fx = Math.sin(P.heading) * P.speed, fz = Math.cos(P.heading) * P.speed, k = clamp(hit / 20, .3, 2);
   for (let i = 0, n = Math.round(12 + k * 20); i < n; i++) { const a = Math.random() * TAU, s = rnd(2.5, 5 + hit * .3); puff(P.x + Math.cos(a) * .4, P.y + .1, P.z + Math.sin(a) * .4, Math.cos(a) * s + fx * .4, rnd(1.4, 2.6 + hit * .16), Math.sin(a) * s + fz * .4, rnd(.10, .24), rnd(.35, .7), 0); }
   for (let i = 0; i < 2 + k * 3; i++) { const a = Math.random() * TAU, s = rnd(2, 4 + k * 2); puff(P.x + Math.cos(a) * .7, P.y + .15, P.z + Math.sin(a) * .7, Math.cos(a) * s + fx * .25, rnd(.3, 1.1), Math.sin(a) * s + fz * .25, rnd(.7, 1.2), rnd(.45, .8), 1); }

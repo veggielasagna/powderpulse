@@ -78,6 +78,7 @@ export function applyPose(p) {
   rideQ.setFromEuler(eu.set(o('boardP'), o('yaw'), o('edge'), 'YXZ'));
   board.position.y = o('lift') * (p.boardLift ?? 1) + o('up'); board.quaternion.copy(rideQ).multiply(trickQ.setFromEuler(eu.set(0, o('boardY'), o('boardZ'), 'XYZ')));
   for (const s of [1, -1]) { const f = footB[s]; f.position.set(.015, ANKLE, s * STANCE).applyQuaternion(rideQ); f.position.y += o('lift') + o('up'); f.quaternion.copy(rideQ);
+    const q = p.feet && p.feet[s === p.ls ? 0 : 1]; if (q) { f.position.x += q.x; f.position.y += Math.max(q.y, -.02); f.position.z += q.z * p.ls; f.quaternion.multiply(footQ.setFromEuler(eu.set(q.p * p.ls, 0, 0))); }
     const k = p.step; if (k && k.w > .002 && k.s === s) { f.position.x += (k.x - f.position.x) * k.w; f.position.y += (k.y - f.position.y) * k.w; f.position.z += (k.z - f.position.z) * k.w; f.quaternion.slerp(footQ.setFromEuler(eu.set(0, k.yaw, k.pitch, 'YXZ')), k.w); } }
   hips.position.set(back + .02 + o('hx'), hy, o('hz')); hips.rotation.set(o('hipX'), o('hipY'), 0);
   waist.rotation.set(o('tilt'), o('twist'), -o('bend')); chest.rotation.set(o('tiltC'), o('twistC'), -o('bendC'));
@@ -141,7 +142,9 @@ function build() {
   for (const s of [1, -1]) { const j = J[s], dir = V().subVectors(j.wr, j.el).normalize(), a = V().copy(j.wr).addScaledVector(dir, .02), b = V().copy(j.wr).addScaledVector(dir, .115), th = V().copy(a).add(V(.075, .0, 0)).addScaledVector(dir, .045);
     dress(sculpt(q => smin(smin(cone(q, a, b, .058, .050), cone(q, a, th, .026, .023), .02), cone(q, V().copy(j.wr).addScaledVector(dir, -.03), a, .070, .060), .015), V(-.2, a.y - .2, s > 0 ? a.z - .2 : a.z - .22), V(.24, a.y + .15, s > 0 ? a.z + .22 : a.z + .2), .015), mats.glove, [s > 0 ? 15 : 16]); }
   mats.boot = toon(0xe9e4f2, 0x7470a4, { rim: .6 }); mats.bind = toon(0x2b2f55, 0x11142e, { rim: .6 });
-  dress(sculpt(both((q, s) => { const z = s * STANCE; let v = rbox(q, V(.035, .115, z), V(.155, .055, .062), .045); v = smin(v, cone(q, V(-.03, .12, z), V(-.012, .27, z), .070, .076), .05); v = smin(v, egg(q, V(.13, .115, z), V(.07, .052, .062)), .03); return Math.max(v, .062 - q.y); }), V(-.22, .03, -.45), V(.30, .40, .45), .0165), mats.boot, [11, 14, 4, 6], 7);
+  // low shoes for the snowskate, so nothing shows through the jeans
+  const shoes = dress(sculpt(both((q, s) => { const z = s * STANCE; let v = rbox(q, V(.035, .110, z), V(.150, .050, .058), .043); v = smin(v, egg(q, V(-.03, .135, z), V(.075, .05, .058)), .03); v = smin(v, egg(q, V(.12, .110, z), V(.07, .050, .058)), .03); return Math.max(v, .062 - q.y); }), V(-.22, .03, -.45), V(.30, .26, .45), .0165), mats.boot, [11, 14], 8);
+  const boots = dress(sculpt(both((q, s) => { const z = s * STANCE; let v = rbox(q, V(.035, .115, z), V(.155, .055, .062), .045); v = smin(v, cone(q, V(-.03, .12, z), V(-.012, .27, z), .070, .076), .05); v = smin(v, egg(q, V(.13, .115, z), V(.07, .052, .062)), .03); return Math.max(v, .062 - q.y); }), V(-.22, .03, -.45), V(.30, .40, .45), .0165), mats.boot, [11, 14, 4, 6], 7);
   const strapB = dress(sculpt(both((q, s) => { const z = s * STANCE; let v = Math.max(rbox(q, V(-.105, .20, z), V(.018, .135, .066), .016), -9); v = Math.min(v, rbox(q, V(.02, .075, z), V(.165, .020, .082), .015)); for (const [x, y] of [[.115, .125], [.02, .185]]) v = Math.min(v, Math.max(Math.abs(Math.hypot((q.y - y + .05) * 1.0, (q.z - z) * .85) - .098) - .011, Math.abs(q.x - x) - .024, .08 - q.y)); return v; }), V(-.22, .03, -.45), V(.30, .40, .45), .0135), mats.bind, [11, 14], 8);
 
   /* boards */
@@ -161,7 +164,7 @@ function build() {
   const rigid = (g, m, parent) => { withInk(g); const a = casts(new THREE.Mesh(g, m)), b = new THREE.Mesh(g, inkM); a.frustumCulled = b.frustumCulled = false; const o = new THREE.Group(); o.add(a, b); parent.add(o); return o; };
   mats.deck = toon(0xffffff, 0x5d5a90, { map: deckArt, rim: .3, spec: .35 }); mats.grip = toon(0xffffff, 0x5d5a90, { map: gripArt, rim: .4 });
   const snowboard = rigid(plank(1.62, .125, .148, .10, .020, .72), mats.deck, board), skate = rigid(plank(1.0, .112, .118, .085, .022, .60), mats.grip, board);
-  const outfit = on => { snowboard.visible = !on; skate.visible = on; beanie.forEach(m => m.visible = !on); hood.forEach(m => m.visible = on); strapB.forEach(m => m.visible = !on); scarf.visible = !on;
+  const outfit = on => { snowboard.visible = !on; skate.visible = on; beanie.forEach(m => m.visible = !on); hood.forEach(m => m.visible = on); strapB.forEach(m => m.visible = !on); boots.forEach(m => m.visible = !on); shoes.forEach(m => m.visible = on); scarf.visible = !on;
     const c = (m, a, b, a2, b2) => { const u = m.uniforms; u.uColor.value.set(a); u.uShade.value.set(b); u.uColor2.value.set(a2 ?? a); u.uShade2.value.set(b2 ?? b); };
     if (on) { c(mats.jacket, 0x5b628c, 0x232650, 0x5b628c, 0x232650); mats.jacket.uniforms.uSplit.value.y = 0; c(mats.pants, 0x7f9ad0, 0x32447f); c(mats.boot, 0xf2e6d8, 0x7a6a94); c(mats.glove, 0xe8b08c, 0x8c5068); }
     else { c(mats.jacket, 0x37a0ae, 0x14456e, 0xf1ead9, 0x7470a0); mats.jacket.uniforms.uSplit.value.y = 11.5; c(mats.pants, 0x5a4f86, 0x251f49); c(mats.boot, 0xe9e4f2, 0x7470a4); c(mats.glove, 0x2e3158, 0x12142f); } };

@@ -5,7 +5,7 @@ import { renderer, camera, backdrop, U, view, quality, present, resize, setMood,
 import { buildCourse, stream, buildGems, setGem, gemsDirty } from './course.js';
 import * as rider from './rider.js';
 import * as FX from './fx.js';
-import { animate, pose, stumble, resetAnim } from './anim.js';
+import { animate, pose, push, stumble, resetAnim } from './anim.js';
 const tmpV = new THREE.Vector3();
 
 // Any error shows as a small note (and goes to the Xbox log), so a problem never looks like a frozen screen.
@@ -911,7 +911,8 @@ function step(dt){
     } else if(P.press) endPress();
     if(P.spinTarget !== null){ P.spin = lerp(P.spin, P.spinTarget, 1-Math.exp(-dt*10)); if(Math.abs(P.spin-P.spinTarget) < 0.01){ P.spin = P.spinTarget; P.spinTarget = null; } }
     const turnRate = (isSkate() ? 2.6 : 1.9 - Math.min(P.speed/40,1)*0.6) * (pressing ? 0.3 : 1);
-    P.heading = clamp(P.heading + input.turn*turnRate*dt, -1.35, 1.35);
+    P.turnV = skate ? lerp(P.turnV || 0, input.turn, 1-Math.exp(-dt*11)) : input.turn;      // the deck leans before it turns
+    P.heading = clamp(P.heading + P.turnV*turnRate*dt, -1.35, 1.35);
     if(!input.turn) P.heading *= Math.exp(-dt*0.4);
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const dh = groundH(P.x+fx*0.6, P.z+fz*0.6) - groundH(P.x-fx*0.6, P.z-fz*0.6);
@@ -920,7 +921,7 @@ function step(dt){
       // snowskate: push to keep rolling, gentle top speed, manuals on the tail or nose
       const maxV = 15*Tricky.speed();
       P.speed += -slope*G*dt;
-      if(input.tuck && P.speed < 13*Tricky.speed() && !P.manual){ P.speed += 7*Tricky.speed()*dt; P.pushT += dt; } else P.pushT = 0;
+      if(input.tuck && P.speed < 13*Tricky.speed() && !P.manual){ P.speed += 7*Tricky.speed()*dt*(push.on ? 0.45 + 1.45*push.drive : 0.5); P.pushT += dt; } else P.pushT = 0;
       if(Tricky.on && P.speed < 13*Tricky.speed()) P.speed += 3.5*dt;
       P.speed -= (0.9 + Math.abs(input.turn)*P.speed*0.18 + (P.speed>maxV ? (P.speed-maxV)*1.5 : 0))*dt;
       P.speed = clamp(P.speed, 2, 24);
@@ -942,7 +943,7 @@ function step(dt){
       P.speed = clamp(P.speed, 3, 60);
     }
     P.pitch = lerp(P.pitch, -Math.atan(slope), 1-Math.exp(-dt*12));
-    { const tgt = -input.turn*0.42*clamp(P.speed/20,0.3,1); P.leanV += (tgt-P.lean)*90*dt; P.leanV *= Math.exp(-11*dt); P.lean += P.leanV*dt; }
+    { const tgt = -input.turn*(skate ? 0.40*clamp(P.speed/11,0.35,1) : 0.42*clamp(P.speed/20,0.3,1)); P.leanV += (tgt-P.lean)*90*dt; P.leanV *= Math.exp(-11*dt); P.lean += P.leanV*dt; }
     // ollie (A); on the snowskate a trick button pops and flips the board in one go
     const flipPop = skate && input.trickEdge;
     if(input.jumpEdge || flipPop){
@@ -994,7 +995,7 @@ function step(dt){
       if(state === 'ride' && aired > 0.3){
         pose.hv -= clamp(impact*0.11, 0.4, 3.6);
         P.squashV -= clamp(impact*0.16, 1, 5.5);
-        FX.landing(P, impact);
+        FX.landing(P, impact, skate);
         if(!reduceMotion) shake = Math.max(shake, clamp((impact-10)/28, 0, 0.55));
       }
     }
@@ -1128,7 +1129,7 @@ function placeCamera(dt, snap){
   if(shake>0 && !reduceMotion){ camera.position.x += (Math.random()-.5)*shake; camera.position.y += (Math.random()-.5)*shake; shake = Math.max(0, shake-dt*1.5); }
   const ahead = air && P.bigAir ? 2 : skate ? 3 : 6;
   camera.lookAt(P.x + Math.sin(P.heading)*ahead, P.y + (skate ? 0.9 : 1.2), P.z + Math.cos(P.heading)*ahead);
-  const fovT = skate ? 78 + clamp(P.speed/16,0,1)*10 : 64 + clamp(P.speed/38,0,1)*16;
+  const fovT = skate ? 66 + clamp(P.speed/16,0,1)*9 : 64 + clamp(P.speed/38,0,1)*16;
   camera.fov = lerp(camera.fov, fovT, 1-Math.exp(-dt*3)); camera.updateProjectionMatrix();
   backdrop.position.set(P.x, P.y, P.z);
 }
@@ -1199,9 +1200,17 @@ function lipAhead(){
   for(const cl of course.cliffs){ const s = (cl.z - P.z)/v; if(s > -0.02 && s < best) best = s; }
   return best;
 }
+/* snowskate: seconds until something worth jumping (rail, ledge, gap), so he can set his feet */
+function spotAhead(){
+  if(state !== 'ride' || !P.grounded || !isSkate()) return 9;
+  const v = Math.max(P.speed, 3); let best = 9;
+  for(const r of course.rails){ const s = (r.z0 - 2.5 - P.z)/v; if(s > 1.2) break; if(s > -0.1 && s < best && Math.abs(P.x - r.x) < r.w + 1.4) best = Math.max(s, 0.01); }
+  for(const b of course.blocks || []){ const s = (b.z - b.d/2 - 3 - P.z)/v; if(s > -0.1 && s < best && Math.abs(P.x - b.x) < b.w/2 + 0.5) best = Math.max(s, 0.01); }
+  return best;
+}
 const getsUp = () => isFree() || run.hearts > 0;
 function animateRider(dt){
-  rider.applyPose(animate(dt, { P, state, input, skate:isSkate(), groundH, timeToLand, lip:lipAhead(), crashLeft:P.crashT, getsUp:getsUp() }));
+  rider.applyPose(animate(dt, { P, state, input, skate:isSkate(), groundH, timeToLand, lip:lipAhead(), spot:spotAhead(), crashLeft:P.crashT, getsUp:getsUp() }));
 }
 /* ---------- Graphics setting ---------- */
 const Gfx = { want: store('pp_gfx') || 'auto', slow:false };
