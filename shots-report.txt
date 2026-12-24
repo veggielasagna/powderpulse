@@ -1,0 +1,14 @@
+   tricky: on, 9.9s left, meter 0
+== skate-phone: state=ride z=13.9 -> 19.1 moving y=-1.85 speed=10.2
+   tricky: on, 9.9s left, meter 0
+== skate-tv: state=ride z=13 -> 17.9 moving y=-0.65 speed=10.1
+   tricky: on, 9.9s left, meter 0
+== free: state=ride z=13 -> 17.5 moving y=-0.02 speed=10.1
+   tricky: on, 10.0s left, meter 0
+== run: state=ride z=13 -> 17.3 moving y=-4.39 speed=10.1
+== options: switch shows OFF, after reload enabled=false
+   moved after 408 ms
+== trees: off -> title 0, free ride 0; back on mid-ride -> 996 trees, state ride, moving
+== shuffle: default true, switched to "SHUFFLE OFF", after reload false
+== menu nav: {"start":"row 0","down2":"row 2","page":"row 5","pageBack":"row 0","upOut":"libSearch","up2":"songs","right":"artists","backDown":"row 0","tab":"artists / row 0","tabRow":"row 1"}
+RESULT: ALL MODES RUN
